@@ -1,0 +1,6 @@
+streamlit
+faiss-cpu
+fastembed
+groq
+pypdf
+numpy
