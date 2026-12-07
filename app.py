@@ -1,3 +1,4 @@
+import html
 import os
 
 import faiss
@@ -102,35 +103,63 @@ if not get_api_key():
 
 
 # ---- Chat ----
-def show_sources(hits):
-    with st.expander("Sources"):
-        for h in hits:
-            st.caption(f"Page {h['page']}")
-            st.write(h["text"])
+st.markdown(
+    """<style>
+.row{display:flex;margin:10px 0}
+.row.human{justify-content:flex-start}
+.row.ai{justify-content:flex-end}
+.bubble{max-width:88%;padding:10px 14px;border-radius:16px;line-height:1.55;font-size:15px;word-wrap:break-word}
+.human .bubble{background:rgba(59,130,246,.20);border-bottom-left-radius:4px}
+.ai .bubble{background:rgba(34,197,94,.18);border-bottom-right-radius:4px}
+.who{font-size:11px;font-weight:600;opacity:.65;margin-bottom:3px}
+.bubble details{margin-top:8px;font-size:13px}
+.bubble summary{cursor:pointer;opacity:.8}
+.src{margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(128,128,128,.15);font-size:12px}
+</style>""",
+    unsafe_allow_html=True,
+)
 
 
-for m in st.session_state["messages"]:
-    with st.chat_message(m["role"]):
-        st.write(m["content"])
-        if m.get("sources"):
-            show_sources(m["sources"])
+def safe(text):
+    return html.escape(text).replace("\n", "<br>")
 
-if question := st.chat_input("Ask a question about your PDF"):
-    st.session_state["messages"].append({"role": "user", "content": question})
-    with st.chat_message("user"):
-        st.write(question)
 
-    with st.chat_message("assistant"):
-        try:
-            with st.spinner("Thinking..."):
-                k = min(TOP_K, len(chunks))
-                _, ids = st.session_state["index"].search(embed([question]), k)
-                hits = [chunks[i] for i in ids[0]]
-                answer = ask_llm(question, hits)
-            st.write(answer)
-            show_sources(hits)
-            st.session_state["messages"].append(
-                {"role": "assistant", "content": answer, "sources": hits}
-            )
-        except Exception as e:
-            st.error(f"Error: {e}")
+def bubble(role, text, sources=None):
+    who = "You" if role == "human" else "AI"
+    src_html = ""
+    if sources:
+        items = "".join(
+            f"<div class='src'><b>Page {h['page']}</b><br>{safe(h['text'])}</div>"
+            for h in sources
+        )
+        src_html = f"<details><summary>Sources ({len(sources)})</summary>{items}</details>"
+    st.markdown(
+        f"<div class='row {role}'><div class='bubble'><div class='who'>{who}</div>"
+        f"{safe(text)}{src_html}</div></div>",
+        unsafe_allow_html=True,
+    )
+
+
+st.markdown("#### Ask a question")
+with st.container():  # inside a container the chat box stays in the page, not pinned to the bottom
+    question = st.chat_input("Ask a question about your PDF")
+
+if question:
+    try:
+        with st.spinner("Thinking..."):
+            k = min(TOP_K, len(chunks))
+            _, ids = st.session_state["index"].search(embed([question]), k)
+            hits = [chunks[i] for i in ids[0]]
+            answer = ask_llm(question, hits)
+        st.session_state["messages"] += [
+            {"role": "human", "content": question},
+            {"role": "ai", "content": answer, "sources": hits},
+        ]
+    except Exception as e:
+        st.error(f"Error: {e}")
+
+# Newest question/answer pair first, right under the box
+msgs = st.session_state["messages"]
+for i in range(len(msgs) - 2, -1, -2):
+    bubble("human", msgs[i]["content"])
+    bubble("ai", msgs[i + 1]["content"], msgs[i + 1].get("sources"))
