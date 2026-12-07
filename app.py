@@ -1,3 +1,4 @@
+import faulthandler
 import os
 
 import faiss
@@ -6,6 +7,8 @@ import streamlit as st
 from fastembed import TextEmbedding
 from groq import Groq
 from pypdf import PdfReader
+
+faulthandler.enable()  # prints the crash location in the Streamlit logs
 
 # ---- Settings (change the model name here if Groq retires it) ----
 LLM_MODEL = "openai/gpt-oss-20b"
@@ -23,9 +26,11 @@ def get_embedder():
 
 
 def embed(texts):
-    vecs = np.array(list(get_embedder().embed(texts)), dtype="float32")
-    faiss.normalize_L2(vecs)  # cosine similarity via inner product
-    return vecs
+    print(f"[debug] embedding {len(texts)} texts", flush=True)
+    vecs = np.array(list(get_embedder().embed(texts, batch_size=16)), dtype="float32")
+    vecs = vecs / np.linalg.norm(vecs, axis=1, keepdims=True)  # cosine via inner product
+    print(f"[debug] embeddings done, shape={vecs.shape}", flush=True)
+    return np.ascontiguousarray(vecs, dtype="float32")
 
 
 def split_pdf(file):
@@ -80,8 +85,10 @@ if uploaded:
                 st.sidebar.error("No readable text found (scanned PDF?).")
                 st.stop()
             vecs = embed([c["text"] for c in chunks])
+            print("[debug] building FAISS index", flush=True)
             index = faiss.IndexFlatIP(vecs.shape[1])
             index.add(vecs)
+            print("[debug] index ready", flush=True)
         st.session_state.update(
             file_key=file_key, chunks=chunks, index=index, messages=[]
         )
