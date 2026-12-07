@@ -140,9 +140,13 @@ def bubble(role, text, sources=None):
     )
 
 
+history = st.container()  # answers show here, above the question box
 st.markdown("#### Ask a question")
 with st.container():  # inside a container the chat box stays in the page, not pinned to the bottom
     question = st.chat_input("Ask a question about your PDF")
+
+if st.button("🗑️ Clear chat"):
+    st.session_state["messages"] = []
 
 if question:
     try:
@@ -158,8 +162,9 @@ if question:
     except Exception as e:
         st.error(f"Error: {e}")
 
-# Newest question/answer pair first, right under the box
+# Oldest first, newest just above the question box
 msgs = st.session_state["messages"]
-for i in range(len(msgs) - 2, -1, -2):
-    bubble("human", msgs[i]["content"])
-    bubble("ai", msgs[i + 1]["content"], msgs[i + 1].get("sources"))
+with history:
+    for i in range(0, len(msgs) - 1, 2):
+        bubble("human", msgs[i]["content"])
+        bubble("ai", msgs[i + 1]["content"], msgs[i + 1].get("sources"))
