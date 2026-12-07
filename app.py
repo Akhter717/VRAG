@@ -1,4 +1,3 @@
-import faulthandler
 import os
 
 import faiss
@@ -7,8 +6,6 @@ import streamlit as st
 from fastembed import TextEmbedding
 from groq import Groq
 from pypdf import PdfReader
-
-faulthandler.enable()  # prints the crash location in the Streamlit logs
 
 # ---- Settings (change the model name here if Groq retires it) ----
 LLM_MODEL = "openai/gpt-oss-20b"
@@ -26,10 +23,8 @@ def get_embedder():
 
 
 def embed(texts):
-    print(f"[debug] embedding {len(texts)} texts", flush=True)
     vecs = np.array(list(get_embedder().embed(texts, batch_size=16)), dtype="float32")
     vecs = vecs / np.linalg.norm(vecs, axis=1, keepdims=True)  # cosine via inner product
-    print(f"[debug] embeddings done, shape={vecs.shape}", flush=True)
     return np.ascontiguousarray(vecs, dtype="float32")
 
 
@@ -85,19 +80,17 @@ if uploaded:
                 st.sidebar.error("No readable text found (scanned PDF?).")
                 st.stop()
             vecs = embed([c["text"] for c in chunks])
-            print("[debug] building FAISS index", flush=True)
             index = faiss.IndexFlatIP(vecs.shape[1])
             index.add(vecs)
-            print("[debug] index ready", flush=True)
         st.session_state.update(
             file_key=file_key, chunks=chunks, index=index, messages=[]
         )
 
     chunks = st.session_state["chunks"]
-    st.sidebar.success(f"PDF split into {len(chunks)} chunks")
-    with st.sidebar.expander("Preview first 3 chunks"):
-        for c in chunks[:3]:
-            st.caption(f"Page {c['page']}")
+    st.success(f"PDF split into {len(chunks)} chunks")
+    with st.expander("Preview first 10 chunks"):
+        for n, c in enumerate(chunks[:10], start=1):
+            st.caption(f"Chunk {n} | Page {c['page']}")
             st.write(c["text"])
 else:
     st.info("Upload a PDF in the sidebar to start.")
